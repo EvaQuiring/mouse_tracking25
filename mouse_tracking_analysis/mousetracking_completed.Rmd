@@ -1,0 +1,194 @@
+---
+title: "Mouse tracking analysis - solution file"
+author: "Eva Quiring (based on Laura Bock Paulsens code)"
+date: "2025-09-24"
+output: html_document
+---
+
+For the analysis of mouse-tracking data, we will be using a package called MouseTrap. In order to get acquainted with the package, we will play around with data from a single participant conduction of the circle-square experiment. Hopefully, this gives you a good intuition about what is required in case you want to do mouse-tracking for your project. You don't have to complete all exercises, but see it as steps that are nice to go through in a full analysis.
+
+The documentation for the package can be found here: <https://www.rdocumentation.org/packages/mousetrap/versions/3.1.5/topics/mousetrap>.
+
+Use this page to solve the following steps by finding and applying appropriate mousetrap functions. Also, writing ?function_name() in the console is great way of reading about the function in question.
+
+Call me for help whenever you get stuck (or take a quick look in the solutions file) :D
+
+## Check out the data
+### Install packages and load in the data
+```{r, echo=TRUE, results='hide'}
+# loading packages
+pacman::p_load(mousetrap, tidyverse)
+
+# loading in data
+data_mouse_raw <- read_csv('subject-3.csv')
+```
+
+### Turn the data into a mousetrap object
+```{r}
+data_mouse <- mt_import_mousetrap(data_mouse_raw)
+```
+Take a moment to look at the structure that it created. What are the elements, what information does it provide?
+
+### Make a quick plot using the mt_plot() function
+Try to understand what the lines mean and how to “read” the graph. What seems weird about it when you think about how the experiment task looked like?
+```{r}
+mt_plot(data_mouse)
+# It is turned around with 180 degrees (upside down)
+
+```
+
+### Make a plot in which the lines are coloured by condition
+The demo-experiment had different trial types for which we have different predictions. Make a plot that distinguishes these two conditions, e.g. by different colors. 
+```{r}
+mt_plot(data_mouse, color = "trial_type")
+```
+
+### Mirror-symmetric mapping of movements
+Find a function that does a mirror-symmetric mapping of all the movements from the right side to the left side so that all movements overlap. Plot again. What does this function also do?
+**Hint**: It's something with symmetric
+```{r}
+data_mouse2 <- mt_remap_symmetric(data_mouse)
+mt_plot(data_mouse2, color = "trial_type")
+# Mirroring in both dimensions (but only half of the data goes to the right (the rest is already there))
+```
+
+## Preparing the analysis
+
+### Removing initial phase
+If you look at the timestamps on the x-axis and xpos on the y-axis you can see, that it takes some time before participants start moving their mouse on the x-axis. This is the initial phase without mouse movement. We want to remove those to have the trajectories clear, so find a function that does that.
+```{r}
+# Seeing the initial phase
+mt_plot(data_mouse2, color = "trial_type", x = "timestamps", y = "xpos")
+```
+
+```{r}
+# Remove the initial phase
+data_mouse2 <- mt_exclude_initiation(data_mouse2)
+
+# And have a look
+mt_plot(data_mouse2, color = "trial_type", x = "timestamps", y = "xpos")
+```
+
+### Time normalize the data
+We want to have identical number of samples for all trials. (Right now trials that took a longer time have more samples). This is not ideal when we want to do stats on it, so we should time normalize! The default is 101 samples, but you can change that. If you want you can play around with it and see how if affects the trajectories.
+Apply the function “mt_time_normalize”.
+```{r}
+data_mouse2 <- mt_time_normalize(data_mouse2)
+```
+Now look at your data variable (the mt object) where a new matrix appeared.
+
+Also plot the new trajectories!
+```{r}
+mt_plot(data_mouse2, use = "tn_trajectories", color = "trial_type")
+```
+
+## Results
+We are now getting close to get something to report!
+
+### Measurements
+To get all the nice mouse-tracking measurements we can extract the data from the mousetrap using the mt_measures function. Have a look at the documentation page and see which measures you get. Why would you use those measures when reporting?
+```{r}
+m <- mt_measures(data_mouse2, use = "tn_trajectories")
+```
+
+### Aggregation
+Aggregation can help us to have a good overview to check if there's actually a difference between the two types of stimuli.
+
+#### Aggregated plot of trajectories
+Lets start by plotting the average trajectories of the time_normalized trajectories but for every trial individually. Why do you want to use those trajectories?
+```{r}
+mt_plot_aggregate(data_mouse2, use = "tn_trajectories", color = "trial_type")
+```
+
+#### Aggregating measures
+Now find a function that helps you aggregate some measures of your pleasing over the two trial_types.
+```{r}
+data_mouse_agg <- mt_aggregate(data_mouse2, use = "measures", use2_variables = "trial_type")
+
+```
+
+
+### Reporting
+Take a moment to think what these “results” could mean if this was a proper experiment which was not run by your teacher. How would you interpret this? Does this match your hypothesis? Especially look at the MAD (maximum absolute deviation from the direct path), the AUC (area under the curve) and the reaction time. 
+Report the results as you would in a paper (find a mouse-tracking paper in case you are in doubt).
+
+
+
+## Additional
+These are just some extra stuff for you to look at in case you want to do mouse-tracking for your exam
+
+### Removing incorrect trials
+Normally, you'd want to remove incorrect trials. As the mouse_trap object does not function with tidyverse, figure out how to remove potential incorrect trials from your mousetrap object. 
+```{r}
+m <- mt_subset(
+  m,
+  correct == '1'
+)
+```
+
+
+### Try to plot the distribution of one or more of the trajectory measures (e.g. AUC or MAD) and check for bimodality 
+TIP! You can check for bimodality in two ways. 
+1) - Extract the trial-wise AUC/MAD scores from the "measures" in your mt object. Plot their distribution and use the "bimodality_coefficient" function to compute bimodality coefficient. 
+2) - Use the "mt_check_bimodality" function, which will automatically comptue the bimodality coefficient from an inputted mt object. 
+
+```{r}
+#Manually extract AUC scores and compute bimodality 
+measures_auc <- m$measures
+ggplot(measures_auc, aes(AUC))+
+  geom_density()
+hist(measures_auc$AUC)
+
+bimodality_coefficient(measures_auc$AUC, na.rm = FALSE)
+
+#Use the mt_check_bimodality 
+x <- mt_check_bimodality(
+  m,
+  use = "measures",
+  use_variables = "AUC"
+)
+```
+
+
+
+### Discussion of mt_align
+Would the function ‘mt_align’ be useful for this data? Why or why not?
+It can do the same as mt_remap symmetric, but it can also be used to rescale (here 'space-normalize') the data. 
+
+You could align the starting and end position, as we are only interested in the trajectory of the mouse movement, not the endpoint in it self. Also, because the end point could be anywhere within the stimulus (circle or square), it looks nice to drag the trajectories to the same point. 
+
+As we only have one participant, I wouldn't say it is necessary (or beneficial, besides it looks nice). 
+
+```{r}
+# an example of aligning the data
+m_align <- mt_align(
+  m,
+  use = 'trajectories',
+  dimensions = c("xpos", "ypos"),
+  coordinates = c(0,0,-350,250),
+  align_start = T,
+  align_end = T
+)
+  
+# plot again
+mt_plot(
+  m_align, 
+  use = 'trajectories',
+)
+```
+
+### ggplot
+As the mt_plot function uses ggplot, you can easily add themes, titles and such to make your plots look nice. Have a go at it!
+```{r}
+mt_plot(
+  m_align, 
+  use = 'trajectories',
+  color = 'trial_type'
+) + 
+  theme_minimal() +
+  labs(title = 'Alligned mouse-tracking data', x = 'Postition (x)', y = 'Postistion(y)', color = 'Trial Type')
+```
+
+
+### Regression
+A little note here at the end about regression. You can also use the AUC and MAD scores as dependent variables and do a regression-analysis on your data (glmer). This is nice if you want to include multiple variables and see how much influence they have on the outcome (and to use some of the skills you learn in methods 3). This makes especially sense when you have mroe than 1 participant :D
